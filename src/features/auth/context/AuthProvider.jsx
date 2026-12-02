@@ -1,10 +1,40 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AuthContext } from './authContext';
 import * as authService from '../services/authService';
 
 // Estado global de la sesión. Envuelve toda la app en App.jsx.
 export function AuthProvider({ children }) {
   const [usuario, setUsuario] = useState(() => authService.leerSesion());
+
+  // Al abrir la app se refrescan desde el API los datos de la sesión guardada:
+  // si la cuenta ya no existe o el comité la bloqueó, se cierra la sesión.
+  const idSesion = usuario?.id;
+  useEffect(() => {
+    if (!idSesion) return undefined;
+    let vigente = true;
+    authService
+      .obtenerCuenta(idSesion)
+      .then((datos) => {
+        if (!vigente) return;
+        if (datos.estado !== 'activo') {
+          authService.borrarSesion();
+          setUsuario(null);
+        } else {
+          authService.guardarSesion(datos);
+          setUsuario(datos);
+        }
+      })
+      .catch((error) => {
+        // Sin conexión se mantiene la sesión guardada; si la cuenta no existe, se cierra.
+        if (vigente && error.status === 404) {
+          authService.borrarSesion();
+          setUsuario(null);
+        }
+      });
+    return () => {
+      vigente = false;
+    };
+  }, [idSesion]);
 
   const iniciarSesion = useCallback(async (correo, contrasena, recordar) => {
     const datos = await authService.iniciarSesion(correo, contrasena);
@@ -36,6 +66,7 @@ export function AuthProvider({ children }) {
   const actualizarCuenta = useCallback(
     async (cambios) => {
       const actualizado = await authService.actualizarCuenta(usuario.id, cambios);
+      authService.guardarSesion(actualizado);
       setUsuario(actualizado);
       return actualizado;
     },

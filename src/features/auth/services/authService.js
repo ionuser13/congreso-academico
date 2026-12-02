@@ -1,158 +1,88 @@
 // HU-1 — Capa de acceso a datos de cuentas.
-// Primera entrega: los datos salen del JSON semilla y los cambios se guardan
-// en localStorage. En la segunda entrega solo se reemplaza este archivo por
-// llamadas fetch a la API REST; los componentes no cambian.
-import usuariosSemilla from '../../../shared/mocks/usuarios.json';
-import invitacionesSemilla from '../../../shared/mocks/invitacionesComite.json';
+// Segunda entrega: los datos vienen del API REST (repositorio del backend),
+// que los guarda en PostgreSQL. Las pantallas no cambiaron: siguen llamando
+// a estas mismas funciones.
+import api from '../../../api/base';
 
-const CLAVE_USUARIOS = 'congreso.usuarios';
-const CLAVE_INVITACIONES = 'congreso.invitacionesComite';
-const CLAVE_INTENTOS = 'congreso.intentosLogin';
 const CLAVE_SESION = 'congreso.sesion';
 
+// Mismos valores que usa el API (se muestran en la interfaz).
 export const MAX_INTENTOS = 5;
-const MINUTOS_BLOQUEO = 5;
+export const MINUTOS_VIGENCIA_ENLACE = 30;
 
-// Simula la latencia de una API para que la interfaz maneje "Enviando…".
-const esperar = (ms = 300) => new Promise((resolver) => setTimeout(resolver, ms));
+const normalizarCorreo = (correo) => String(correo || '').trim().toLowerCase();
+const normalizarCodigo = (codigo) => encodeURIComponent(String(codigo || '').trim().toUpperCase());
 
-class ErrorAuth extends Error {
-  constructor(codigo, mensaje, extra = {}) {
-    super(mensaje);
-    this.codigo = codigo;
-    Object.assign(this, extra);
-  }
+// ---------- Registro ----------
+
+// GET /usuarios/existe?correo=  → validación en línea del formulario.
+export async function existeCorreo(correo) {
+  const { existe } = await api.get(`/usuarios/existe?correo=${encodeURIComponent(normalizarCorreo(correo))}`);
+  return existe;
 }
 
-function leer(clave, porDefecto) {
-  try {
-    const valor = localStorage.getItem(clave);
-    return valor ? JSON.parse(valor) : porDefecto;
-  } catch {
-    return porDefecto;
-  }
-}
-
-function escribir(clave, valor) {
-  localStorage.setItem(clave, JSON.stringify(valor));
-}
-
-function obtenerUsuarios() {
-  return leer(CLAVE_USUARIOS, usuariosSemilla);
-}
-
-function guardarUsuarios(usuarios) {
-  escribir(CLAVE_USUARIOS, usuarios);
-}
-
-function obtenerInvitaciones() {
-  return leer(CLAVE_INVITACIONES, invitacionesSemilla);
-}
-
-// Nunca se devuelve la contraseña a la interfaz.
-function sinContrasena(usuario) {
-  const copia = { ...usuario };
-  delete copia.contrasena;
-  return copia;
-}
-
-const normalizarCorreo = (correo) => correo.trim().toLowerCase();
-
-export function existeCorreo(correo) {
-  const buscado = normalizarCorreo(correo);
-  return obtenerUsuarios().some((u) => u.correo === buscado);
-}
-
-function crearUsuario(datos, rol) {
-  const usuarios = obtenerUsuarios();
-  const nuevo = {
-    id: Math.max(0, ...usuarios.map((u) => u.id)) + 1,
-    nombres: datos.nombres.trim(),
-    apellidos: datos.apellidos.trim(),
+// POST /usuarios  → 201 con el usuario creado (sin contraseña).
+export function registrarParticipante(datos) {
+  return api.post('/usuarios', {
+    nombres: datos.nombres,
+    apellidos: datos.apellidos,
     correo: normalizarCorreo(datos.correo),
     contrasena: datos.contrasena,
-    institucion: datos.institucion.trim(),
-    carrera: (datos.carrera || '').trim(),
-    codigoAlumno: (datos.codigoAlumno || '').trim(),
-    rol,
-    lineasInteres: [],
-    estado: 'activo',
-    fechaRegistro: new Date().toISOString().slice(0, 10),
-  };
-  guardarUsuarios([...usuarios, nuevo]);
-  return sinContrasena(nuevo);
+    institucion: datos.institucion,
+    carrera: datos.carrera,
+    codigoAlumno: datos.codigoAlumno,
+    rol: datos.rol,
+  });
+}
+
+// GET /invitaciones/:codigo  → { codigo, correo, fechaVencimiento }
+export function validarInvitacion(codigo) {
+  return api.get(`/invitaciones/${normalizarCodigo(codigo)}`);
+}
+
+// POST /invitaciones/:codigo/registro  → el API toma el correo de la invitación.
+export function registrarComite(codigo, datos) {
+  return api.post(`/invitaciones/${normalizarCodigo(codigo)}/registro`, {
+    nombres: datos.nombres,
+    apellidos: datos.apellidos,
+    institucion: datos.institucion,
+    contrasena: datos.contrasena,
+  });
 }
 
 // ---------- Inicio de sesión ----------
+// El API controla los intentos fallidos y el bloqueo temporal.
 
-export async function iniciarSesion(correo, contrasena) {
-  await esperar();
-  const buscado = normalizarCorreo(correo);
-  const intentos = leer(CLAVE_INTENTOS, {});
-  const registro = intentos[buscado] || { fallidos: 0, bloqueadoHasta: null };
-
-  if (registro.bloqueadoHasta && Date.now() < registro.bloqueadoHasta) {
-    throw new ErrorAuth(
-      'BLOQUEO_TEMPORAL',
-      `Superó el número de intentos. Intente nuevamente en ${MINUTOS_BLOQUEO} minutos.`
-    );
-  }
-
-  const usuario = obtenerUsuarios().find(
-    (u) => u.correo === buscado && u.contrasena === contrasena
-  );
-
-  if (!usuario) {
-    const fallidos = registro.bloqueadoHasta ? 1 : registro.fallidos + 1;
-    const restantes = MAX_INTENTOS - fallidos;
-    intentos[buscado] = {
-      fallidos: restantes <= 0 ? 0 : fallidos,
-      bloqueadoHasta: restantes <= 0 ? Date.now() + MINUTOS_BLOQUEO * 60000 : null,
-    };
-    escribir(CLAVE_INTENTOS, intentos);
-    throw new ErrorAuth('CREDENCIALES', 'El correo o la contraseña no son correctos.', {
-      restantes: Math.max(restantes, 0),
-    });
-  }
-
-  if (usuario.estado === 'bloqueado') {
-    throw new ErrorAuth(
-      'CUENTA_BLOQUEADA',
-      'Su cuenta está bloqueada. Escriba al comité organizador para más información.'
-    );
-  }
-
-  delete intentos[buscado];
-  escribir(CLAVE_INTENTOS, intentos);
-  return sinContrasena(usuario);
+// POST /usuarios/login  → 200 con el usuario · 401 (con "restantes") · 403 · 429
+export function iniciarSesion(correo, contrasena) {
+  return api.post('/usuarios/login', { correo: normalizarCorreo(correo), contrasena });
 }
 
 // ---------- Sesión ----------
 // "Recordarme" guarda la sesión en localStorage; si no, en sessionStorage
-// (se pierde al cerrar el navegador).
+// (se pierde al cerrar el navegador). Se guardan los datos públicos del
+// usuario (nunca la contraseña) y al abrir la app se refrescan desde el API.
 
-export function guardarSesion(usuario, recordar) {
+export function sesionRecordada() {
+  return localStorage.getItem(CLAVE_SESION) !== null;
+}
+
+export function guardarSesion(usuario, recordar = sesionRecordada()) {
   const destino = recordar ? localStorage : sessionStorage;
   const otro = recordar ? sessionStorage : localStorage;
   otro.removeItem(CLAVE_SESION);
-  destino.setItem(CLAVE_SESION, JSON.stringify({ id: usuario.id }));
+  destino.setItem(CLAVE_SESION, JSON.stringify(usuario));
 }
 
 export function leerSesion() {
   try {
-    const sesion =
+    const usuario =
       JSON.parse(sessionStorage.getItem(CLAVE_SESION)) ||
       JSON.parse(localStorage.getItem(CLAVE_SESION));
-    if (!sesion) return null;
-    const usuario = obtenerUsuarios().find((u) => u.id === sesion.id);
-    return usuario && usuario.estado === 'activo' ? sinContrasena(usuario) : null;
+    return usuario?.id && usuario.estado === 'activo' ? usuario : null;
   } catch {
     return null;
   }
-}
-
-export function sesionRecordada() {
-  return localStorage.getItem(CLAVE_SESION) !== null;
 }
 
 export function borrarSesion() {
@@ -160,117 +90,48 @@ export function borrarSesion() {
   localStorage.removeItem(CLAVE_SESION);
 }
 
-// ---------- Registro ----------
-
-export async function registrarParticipante(datos) {
-  await esperar();
-  if (existeCorreo(datos.correo)) {
-    throw new ErrorAuth('CORREO_DUPLICADO', 'Ya existe una cuenta con este correo.');
-  }
-  return crearUsuario(datos, datos.rol);
-}
-
-export async function validarInvitacion(codigo) {
-  await esperar(150);
-  const invitacion = obtenerInvitaciones().find(
-    (i) => i.codigo === codigo.trim().toUpperCase()
-  );
-  if (!invitacion) {
-    throw new ErrorAuth('INVITACION_INVALIDA', 'El código de invitación no existe.');
-  }
-  if (invitacion.usada) {
-    throw new ErrorAuth('INVITACION_USADA', 'Esta invitación ya fue utilizada.');
-  }
-  if (new Date(`${invitacion.fechaVencimiento}T23:59:59`) < new Date()) {
-    throw new ErrorAuth('INVITACION_VENCIDA', 'Esta invitación está vencida. Solicite una nueva al comité.');
-  }
-  return invitacion;
-}
-
-export async function registrarComite(codigo, datos) {
-  const invitacion = await validarInvitacion(codigo);
-  if (existeCorreo(invitacion.correo)) {
-    throw new ErrorAuth('CORREO_DUPLICADO', 'Ya existe una cuenta con este correo.');
-  }
-  const usuario = crearUsuario({ ...datos, correo: invitacion.correo }, 'comite');
-  escribir(
-    CLAVE_INVITACIONES,
-    obtenerInvitaciones().map((i) =>
-      i.codigo === invitacion.codigo ? { ...i, usada: true } : i
-    )
-  );
-  return usuario;
+// GET /usuarios/:id  → datos actuales de la cuenta.
+export function obtenerCuenta(id) {
+  return api.get(`/usuarios/${id}`);
 }
 
 // ---------- Mi cuenta ----------
 
-export async function actualizarCuenta(id, cambios) {
-  await esperar();
-  let actualizado = null;
-  const usuarios = obtenerUsuarios().map((u) => {
-    if (u.id !== id) return u;
-    actualizado = {
-      ...u,
-      nombres: cambios.nombres.trim(),
-      apellidos: cambios.apellidos.trim(),
-      institucion: cambios.institucion.trim(),
-      lineasInteres: cambios.lineasInteres ?? u.lineasInteres,
-    };
-    return actualizado;
+// PUT /usuarios/:id
+export function actualizarCuenta(id, cambios) {
+  return api.put(`/usuarios/${id}`, {
+    nombres: cambios.nombres,
+    apellidos: cambios.apellidos,
+    institucion: cambios.institucion,
+    lineasInteres: cambios.lineasInteres,
   });
-  if (!actualizado) throw new ErrorAuth('NO_ENCONTRADO', 'No se encontró la cuenta.');
-  guardarUsuarios(usuarios);
-  return sinContrasena(actualizado);
 }
 
+// PATCH /usuarios/:id/contrasena
 export async function cambiarContrasena(id, actual, nueva) {
-  await esperar();
-  const usuario = obtenerUsuarios().find((u) => u.id === id);
-  if (!usuario || usuario.contrasena !== actual) {
-    throw new ErrorAuth('CONTRASENA_ACTUAL', 'La contraseña actual no es correcta.');
-  }
-  guardarUsuarios(
-    obtenerUsuarios().map((u) => (u.id === id ? { ...u, contrasena: nueva } : u))
-  );
+  await api.patch(`/usuarios/${id}/contrasena`, { actual, nueva });
 }
 
 // ---------- Recuperación de contraseña ----------
-// No se envían correos reales (fuera del alcance). Se genera un enlace con
-// un token que vence en 30 minutos. Por seguridad, la respuesta es la misma
-// exista o no el correo.
+// No se envían correos reales (fuera del alcance): el API devuelve el enlace
+// para la simulación. La respuesta es la misma exista o no el correo.
 
-const CLAVE_TOKENS = 'congreso.tokensRecuperacion';
-export const MINUTOS_VIGENCIA_ENLACE = 30;
+// POST /recuperacion  → { correo, enlace }
+export function solicitarRecuperacion(correo) {
+  return api.post('/recuperacion', { correo: normalizarCorreo(correo) });
+}
 
-export async function solicitarRecuperacion(correo) {
-  await esperar();
-  const buscado = normalizarCorreo(correo);
-  const token = Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
-  const tokens = leer(CLAVE_TOKENS, {});
-  if (existeCorreo(buscado)) {
-    tokens[token] = { correo: buscado, vence: Date.now() + MINUTOS_VIGENCIA_ENLACE * 60000 };
-    escribir(CLAVE_TOKENS, tokens);
+// GET /recuperacion/:token  → el correo, o null si el enlace no es válido o venció.
+export async function verificarTokenRecuperacion(token) {
+  try {
+    const { correo } = await api.get(`/recuperacion/${encodeURIComponent(token)}`);
+    return correo;
+  } catch {
+    return null;
   }
-  // En la segunda entrega el enlace viaja por correo; aquí se devuelve para la simulación.
-  return { correo: buscado, enlace: `/recuperar-contrasena/${token}` };
 }
 
-export function verificarTokenRecuperacion(token) {
-  const registro = leer(CLAVE_TOKENS, {})[token];
-  if (!registro || registro.vence < Date.now()) return null;
-  return registro.correo;
-}
-
+// PUT /recuperacion/:token
 export async function restablecerContrasena(token, nueva) {
-  await esperar();
-  const correo = verificarTokenRecuperacion(token);
-  if (!correo) {
-    throw new ErrorAuth('ENLACE_INVALIDO', 'El enlace de recuperación no es válido o ya venció.');
-  }
-  guardarUsuarios(
-    obtenerUsuarios().map((u) => (u.correo === correo ? { ...u, contrasena: nueva } : u))
-  );
-  const tokens = leer(CLAVE_TOKENS, {});
-  delete tokens[token];
-  escribir(CLAVE_TOKENS, tokens);
+  await api.put(`/recuperacion/${encodeURIComponent(token)}`, { contrasena: nueva });
 }
