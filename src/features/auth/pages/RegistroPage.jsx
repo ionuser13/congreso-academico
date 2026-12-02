@@ -44,11 +44,9 @@ function validarCampo(campo, datos) {
     case 'nombres':
     case 'apellidos':
       return validarRequerido(datos[campo]);
-    case 'correo': {
-      const error = validarCorreoInstitucional(datos.correo, datos.institucion);
-      if (error) return error;
-      return existeCorreo(datos.correo) ? 'Ya existe una cuenta con este correo.' : '';
-    }
+    case 'correo':
+      // El duplicado se consulta al API al salir del campo (ver alSalir).
+      return validarCorreoInstitucional(datos.correo, datos.institucion);
     case 'institucion':
       return validarRequerido(datos.institucion, 'Seleccione su institución.');
     case 'contrasena':
@@ -96,8 +94,19 @@ export default function RegistroPage() {
   }
 
   // La validación se muestra al salir del campo (regla del mockup 1.3).
-  function alSalir(campo) {
-    setErrores((prev) => ({ ...prev, [campo]: validarCampo(campo, datos) }));
+  async function alSalir(campo) {
+    const error = validarCampo(campo, datos);
+    setErrores((prev) => ({ ...prev, [campo]: error }));
+    if (campo !== 'correo' || error) return;
+    // Validación en línea contra el API: ¿el correo ya tiene cuenta?
+    const correo = datos.correo;
+    try {
+      if (await existeCorreo(correo)) {
+        setErrores((prev) => ({ ...prev, correo: 'Ya existe una cuenta con este correo.' }));
+      }
+    } catch {
+      // Sin conexión: el API vuelve a validarlo al enviar el formulario.
+    }
   }
 
   async function manejarEnvio(evento) {
@@ -112,7 +121,11 @@ export default function RegistroPage() {
       await registrarParticipante(datos);
       navigate('/registro/exito', { replace: true });
     } catch (e) {
-      setErrores((prev) => ({ ...prev, correo: e.message }));
+      // El API responde 400 con errores por campo, o 409 si el correo ya existe.
+      const delServidor = e.errores && Object.keys(e.errores).length > 0
+        ? e.errores
+        : { correo: e.message };
+      setErrores((prev) => ({ ...prev, ...delServidor }));
       setEnviando(false);
     }
   }
