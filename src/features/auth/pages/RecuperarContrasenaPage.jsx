@@ -74,9 +74,14 @@ function PasosCorreoYEnvio() {
     }
     setError('');
     setEnviando(true);
-    setEnvio(await solicitarRecuperacion(correo));
-    setEnviando(false);
-    setSegundos(SEGUNDOS_REENVIO);
+    try {
+      setEnvio(await solicitarRecuperacion(correo));
+      setSegundos(SEGUNDOS_REENVIO);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setEnviando(false);
+    }
   }
 
   if (envio) {
@@ -156,12 +161,32 @@ function PasosCorreoYEnvio() {
 
 function PasoNuevaContrasena({ token }) {
   const navigate = useNavigate();
-  const [enlaceValido] = useState(() => Boolean(verificarTokenRecuperacion(token)));
+  // null = verificando con el API · true/false = resultado
+  const [enlaceValido, setEnlaceValido] = useState(null);
   const [nueva, setNueva] = useState('');
   const [confirmar, setConfirmar] = useState('');
   const [errores, setErrores] = useState({});
   const [error, setError] = useState('');
   const [enviando, setEnviando] = useState(false);
+
+  useEffect(() => {
+    let vigente = true;
+    verificarTokenRecuperacion(token).then((correo) => {
+      if (vigente) setEnlaceValido(Boolean(correo));
+    });
+    return () => {
+      vigente = false;
+    };
+  }, [token]);
+
+  if (enlaceValido === null) {
+    return (
+      <>
+        <Pasos actual={3} />
+        <p className="auth-subtitulo">Verificando el enlace…</p>
+      </>
+    );
+  }
 
   if (!enlaceValido) {
     return (

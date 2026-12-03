@@ -30,8 +30,8 @@ export const MENU_POR_ROL = {
     { etiqueta: 'Revisores', ruta: '/revisores' },                                // HU-4
     { etiqueta: 'Seguimiento', ruta: '/seguimiento' },                            // HU-4
     { etiqueta: 'Programa', ruta: '/comite/programa' },                           // HU-6
-    { etiqueta: 'Tablero', ruta: '/tablero' },                                    // HU-7
-    { etiqueta: 'Usuarios', ruta: '/usuarios' },                                  // HU-7
+    // "Tablero" y "Usuarios" son de la HU-7, que no forma parte del alcance
+    // del proyecto: se retiraron para no llevar a una página 404 (obs. EV02).
   ],
 };
 
