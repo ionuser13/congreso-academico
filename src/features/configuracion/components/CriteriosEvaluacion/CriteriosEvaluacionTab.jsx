@@ -1,19 +1,48 @@
 import { useState } from 'react';
+import { Trash2 } from 'lucide-react';
 import ModalCriterio from './ModalCriterio';
-import '../TablasCompartidas.css'; // Ojo: ajusta la ruta si es necesario
+import { crearCriterio, eliminarCriterio } from '../../../../services/edicionService';
+import '../TablasCompartidas.css';
 
 export default function CriteriosEvaluacionTab({ datos, onActualizar }) {
   const [modalAbierto, setModalAbierto] = useState(false);
 
-  const total = datos.criteriosEvaluacion.reduce(
-    (sum, c) => sum + Number(c.pesoPorcentaje), 0
+  const criterios = datos.criteriosEvaluacion || [];
+  const total = criterios.reduce(
+    (sum, c) => sum + Number(c.pesoPorcentaje || 0),
+    0
   );
   const sumaOk = total === 100;
 
-  const handleGuardarCriterio = (nuevoCriterio) => {
-    const nuevosCriterios = [...datos.criteriosEvaluacion, nuevoCriterio];
-    onActualizar({ ...datos, criteriosEvaluacion: nuevosCriterios });
-    setModalAbierto(false);
+  const handleGuardarCriterio = async (nuevoCriterio) => {
+    try {
+      const criterioGuardado = await crearCriterio(datos.id, {
+        nombre: nuevoCriterio.nombre,
+        descripcion: nuevoCriterio.descripcion,
+        pesoPorcentaje: Number(nuevoCriterio.pesoPorcentaje),
+      });
+
+      const nuevosCriterios = [...criterios, criterioGuardado];
+      onActualizar({ ...datos, criteriosEvaluacion: nuevosCriterios });
+      setModalAbierto(false);
+    } catch (error) {
+      alert('Error al guardar el criterio: ' + error.message);
+    }
+  };
+
+  const handleEliminarCriterio = async (criterioId, nombreCriterio) => {
+    const confirmar = window.confirm(
+      `¿Estás seguro de eliminar el criterio "${nombreCriterio}"?`
+    );
+    if (!confirmar) return;
+
+    try {
+      await eliminarCriterio(datos.id, criterioId);
+      const criteriosRestantes = criterios.filter((c) => c.id !== criterioId);
+      onActualizar({ ...datos, criteriosEvaluacion: criteriosRestantes });
+    } catch (error) {
+      alert('Error al eliminar el criterio: ' + error.message);
+    }
   };
 
   return (
@@ -44,22 +73,38 @@ export default function CriteriosEvaluacionTab({ datos, onActualizar }) {
             <th>CRITERIO</th>
             <th>DESCRIPCIÓN</th>
             <th>PESO</th>
+            <th>ACCIONES</th>
           </tr>
         </thead>
         <tbody>
-          {datos.criteriosEvaluacion.map((criterio) => (
+          {criterios.map((criterio) => (
             <tr key={criterio.id}>
               <td className="font-bold">{criterio.nombre}</td>
               <td className="texto-gris">{criterio.descripcion}</td>
               <td className="font-bold">{criterio.pesoPorcentaje}%</td>
+              <td>
+                <button
+                  type="button"
+                  onClick={() => handleEliminarCriterio(criterio.id, criterio.nombre)}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    cursor: 'pointer',
+                    color: '#dc2626',
+                  }}
+                  title="Eliminar criterio"
+                >
+                  <Trash2 size={18} />
+                </button>
+              </td>
             </tr>
           ))}
         </tbody>
       </table>
 
       {modalAbierto && (
-        <ModalCriterio 
-          onCerrar={() => setModalAbierto(false)} 
+        <ModalCriterio
+          onCerrar={() => setModalAbierto(false)}
           onGuardar={handleGuardarCriterio}
           pesoActual={total}
         />

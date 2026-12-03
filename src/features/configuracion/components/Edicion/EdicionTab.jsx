@@ -172,11 +172,11 @@ export default function EdicionTab({ datos, onActualizar }) {
           <ul className="lista-datos">
             <li className="lista-item">
               <span className="lista-label">Trabajos recibidos</span>
-              <strong>{datos.actividad.trabajosRecibidos}</strong>
+              <strong>{datos.actividad?.trabajosRecibidos || 0}</strong>
             </li>
             <li className="lista-item">
               <span className="lista-label">Revisores registrados</span>
-              <strong>{datos.actividad.revisoresRegistrados}</strong>
+              <strong>{datos.actividad?.revisionesPendientes || 0}</strong>
             </li>
           </ul>
         </div>

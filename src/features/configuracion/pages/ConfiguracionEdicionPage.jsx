@@ -1,18 +1,14 @@
 import { useState, useEffect } from 'react';
-import { Settings, Layers, FileText, Calendar, CheckSquare, Save } from 'lucide-react';
+import { Settings, Layers, FileText, Calendar, CheckSquare, Save, Loader2 } from 'lucide-react';
 
-// Importación de datos (Contrato de datos en shared)
-// Debe quedar así:
-import edicionInicial from '../../../shared/mocks/edicion.json';
+import { obtenerEdicion, actualizarEdicion } from '../../../services/edicionService';
 
-// Importación de componentes (Pestañas)
 import EdicionTab from '../components/Edicion/EdicionTab';
 import EjesTematicosTab from '../components/EjesTematicos/EjesTematicosTab';
 import TiposTrabajoTab from '../components/TiposTrabajo/TiposTrabajoTab';
 import FechasLimiteTab from '../components/FechasLimite/FechasLimiteTab';
 import CriteriosEvaluacionTab from '../components/CriteriosEvaluacion/CriteriosEvaluacionTab';
 
-// Importación de estilos
 import './ConfiguracionEdicionPage.css';
 
 const TABS = [
@@ -24,59 +20,95 @@ const TABS = [
 ];
 
 export default function ConfiguracionEdicionPage() {
-  // 1. Lógica de Persistencia (Requisito Rúbrica G1)
-  // Busca en el navegador si ya hay datos guardados. Si no, usa el JSON inicial.
-  const datosGuardados = localStorage.getItem('edicionCongreso');
-  const estadoInicial = datosGuardados ? JSON.parse(datosGuardados) : edicionInicial;
-
-  // 2. Estados
-  const [edicion, setEdicion] = useState(estadoInicial);
+  // 1. Estados para los datos dinámicos
+  const [edicion, setEdicion] = useState(null);
   const [tabActiva, setTabActiva] = useState('edicion');
   
-  // Estado para mostrar el mensaje de éxito al guardar
+  // Estados de UI
+  const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState(null);
+  const [guardando, setGuardando] = useState(false);
   const [mostrarExito, setMostrarExito] = useState(false);
 
-  // 3. Efecto para guardar automáticamente cuando hay cambios (Opcional, pero asegura que no se pierda nada)
+  // 2. useEffect para consumir el API al montar el componente
   useEffect(() => {
-    localStorage.setItem('edicionCongreso', JSON.stringify(edicion));
-  }, [edicion]);
+    const cargarDatos = async () => {
+      try {
+        setCargando(true);
+        // Asumimos que la edición principal tiene el ID 1
+        const data = await obtenerEdicion(1);
+        setEdicion(data);
+      } catch (err) {
+        setError(err.message);
+      } finally {
+        setCargando(false);
+      }
+    };
+    cargarDatos();
+  }, []);
 
-  // 4. Función del botón "Guardar cambios" (Mockup 2.1)
-  const handleGuardar = () => {
-    localStorage.setItem('edicionCongreso', JSON.stringify(edicion));
-    setMostrarExito(true);
-    
-    // Ocultar el mensaje después de 3 segundos
-    setTimeout(() => {
-      setMostrarExito(false);
-    }, 3000);
+  // 3. Función para guardar los cambios en el backend
+  const handleGuardar = async () => {
+    try {
+      setGuardando(true);
+      await actualizarEdicion(edicion.id, {
+        nombre: edicion.nombre,
+        año: edicion.año,
+        sede: edicion.sede,
+        descripcion: edicion.descripcion,
+        fechaCierreRecepcion: edicion.fechaCierreRecepcion
+      });
+      
+      setMostrarExito(true);
+      setTimeout(() => setMostrarExito(false), 3000);
+    } catch (err) {
+      alert("Error al guardar: " + err.message);
+    } finally {
+      setGuardando(false);
+    }
   };
+
+  // 4. Manejo de estados de carga y error
+  if (cargando) {
+    return (
+      <div className="page-container" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '50vh' }}>
+        <Loader2 className="animate-spin" size={48} />
+        <p style={{ marginLeft: '10px' }}>Cargando datos del servidor...</p>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="page-container" style={{ padding: '20px', color: 'red' }}>
+        <h2>Error al cargar la configuración</h2>
+        <p>{error}</p>
+        <p>¿El backend está encendido en http://localhost:3005?</p>
+      </div>
+    );
+  }
 
   return (
     <div className="page-container">
       
-      {/* Encabezado del módulo */}
       <header className="page-header">
         <div>
           <h1 className="page-title">Configuración de la edición</h1>
           <p className="page-subtitle">Defina la edición vigente antes de abrir la recepción de trabajos.</p>
         </div>
         
-        {/* Botón Guardar (Faltaba en el mockup) */}
-        <button className="btn-primario" onClick={handleGuardar}>
+        <button className="btn-primario" onClick={handleGuardar} disabled={guardando}>
           <Save size={18} />
-          Guardar cambios
+          {guardando ? 'Guardando...' : 'Guardar cambios'}
         </button>
       </header>
 
-      {/* Mensaje de éxito flotante */}
       {mostrarExito && (
         <div className="mensaje-exito">
-          Cambios guardados correctamente en el navegador.
+          Cambios guardados correctamente en la base de datos.
         </div>
       )}
 
-      {/* Barra de pestañas */}
       <nav className="tabs-nav">
         {TABS.map((tab) => {
           const Icon = tab.icon;
@@ -95,7 +127,6 @@ export default function ConfiguracionEdicionPage() {
         })}
       </nav>
 
-      {/* Contenido dinámico */}
       <main className="content-card">
         {tabActiva === 'edicion' && <EdicionTab datos={edicion} onActualizar={setEdicion} />}
         {tabActiva === 'ejes' && <EjesTematicosTab datos={edicion} onActualizar={setEdicion} />}
