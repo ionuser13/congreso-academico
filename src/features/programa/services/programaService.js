@@ -1,62 +1,6 @@
-// HU-6 — Servicio del programa del congreso.
-// Aquí vive TODA la lógica (reglas, validaciones, filtros) y el acceso a datos.
-// Los componentes no leen JSON ni localStorage: llaman a estas funciones.
-// En la 2.ª entrega solo se reemplazan las funciones de acceso a datos
-// (cargarProgramaGuardado, guardarPrograma, obtenerTrabajosAceptados) por llamadas a la API.
-import sesionesSemilla from '../../../shared/mocks/sesiones.json';
-import trabajosSemilla from '../../../shared/mocks/programaTrabajos.json';
-
-const CLAVE_PROGRAMA = 'congreso.programa';
-
-export const MINUTOS_POR_TRABAJO = 20;
-export const SALAS = ['A-101', 'B-201', 'C-305'];
-
-// ---------- Datos de otras historias (solo lectura) ----------
-// Los ejes son de HU-2 (edicion.json). import.meta.glob permite que la app
-// compile aunque ese archivo aún no esté integrado en dev (mismo truco que HU-1).
-const edicionMock = import.meta.glob('../../../shared/mocks/edicion.json', { eager: true, import: 'default' });
-const edicion = Object.values(edicionMock)[0] ?? null;
-const EJES_RESPALDO = [
-  { id: 101, nombre: 'Inteligencia artificial y datos' },
-  { id: 102, nombre: 'Ingeniería de software' },
-  { id: 103, nombre: 'Sostenibilidad y ciudad' },
-  { id: 104, nombre: 'Innovación y emprendimiento' },
-  { id: 105, nombre: 'Salud y sociedad' },
-  { id: 106, nombre: 'Economía y mercados' },
-];
-
-export function obtenerEjes() {
-  const ejes = edicion?.ejesTematicos;
-  return Array.isArray(ejes) && ejes.length ? ejes.map(({ id, nombre }) => ({ id, nombre })) : EJES_RESPALDO;
-}
-export const nombreEje = (ejes, id) => ejes.find((e) => e.id === id)?.nombre ?? 'Sin eje';
-
-// Trabajos con decisión «aceptado». Por ahora salen de programaTrabajos.json.
-// Cuando trabajos.json (HU-4/HU-5) tenga trabajos aceptados suficientes, solo se cambia esta función.
-export function obtenerTrabajosAceptados() {
-  return trabajosSemilla;
-}
-
-// ---------- Persistencia en el navegador (sin backend) ----------
-export function cargarProgramaGuardado() {
-  try {
-    const texto = localStorage.getItem(CLAVE_PROGRAMA);
-    if (texto) return JSON.parse(texto);
-  } catch {
-    /* localStorage no disponible o dato dañado: se usa la semilla */
-  }
-  return programaInicial();
-}
-export function guardarPrograma(programa) {
-  try {
-    localStorage.setItem(CLAVE_PROGRAMA, JSON.stringify(programa));
-  } catch {
-    /* sin almacenamiento: el programa vive solo en memoria */
-  }
-}
-export function programaInicial() {
-  return JSON.parse(JSON.stringify(sesionesSemilla));
-}
+export const MINUTOS_POR_TRABAJO=20;
+export const SALAS=['A-101','B-201','C-305'];
+export const nombreEje=(ejes,id)=>ejes.find(e=>e.id===id)?.nombre??'Sin eje';
 // ---------- Fechas y horas ----------
 const DIAS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
 export const aMinutos = (hhmm) => {

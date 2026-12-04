@@ -1,8 +1,7 @@
 import { Link } from 'react-router-dom';
-import { useAuth } from '../../auth/hooks/useAuth';
 import { usePrograma } from '../hooks/usePrograma';
 import EstadoVacio from '../components/EstadoVacio';
-import { formatearFecha, nombreDia, presentacionesDeAutor } from '../services/programaService';
+import { formatearFecha, nombreDia } from '../services/programaService';
 
 // Genera un archivo .ics (calendario) con la presentación y lo descarga.
 function descargarCalendario({ trabajo, sesion, horario }) {
@@ -22,9 +21,7 @@ function descargarCalendario({ trabajo, sesion, horario }) {
 
 // Vista 6.4 — Mi presentación (autor): fecha, hora y sala de sus trabajos con sesión asignada.
 export default function MiPresentacionPage() {
-  const { usuario } = useAuth(); // la ruta está protegida (RutaProtegida), siempre hay usuario
-  const { programa, trabajos, notificar } = usePrograma();
-  const lista = presentacionesDeAutor(usuario.id, programa.sesiones, trabajos);
+  const { presentaciones: lista, notificar } = usePrograma();
 
   return (
     <>

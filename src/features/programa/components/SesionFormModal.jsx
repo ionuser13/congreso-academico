@@ -14,11 +14,11 @@ function Campo({ etiqueta, error, children }) {
 
 // Modal para crear (sesion = null) o editar una sesión. Los errores salen junto a cada campo.
 export default function SesionFormModal({ sesion, onCerrar }) {
-  const { ejes, guardarSesion } = usePrograma();
+  const { ejes, guardarSesion, ocupado } = usePrograma();
   const [form, setForm] = useState({
     nombre: sesion?.nombre ?? '',
     ejeId: sesion?.ejeId ?? '',
-    fecha: sesion?.fecha ?? '2026-11-12',
+    fecha: sesion?.fecha ?? '',
     horaInicio: sesion?.horaInicio ?? '09:00',
     horaFin: sesion?.horaFin ?? '10:30',
     sala: sesion?.sala ?? SALAS[0],
@@ -27,9 +27,9 @@ export default function SesionFormModal({ sesion, onCerrar }) {
   const [errores, setErrores] = useState({});
   const cambiar = (campo) => (e) => setForm({ ...form, [campo]: e.target.value });
 
-  const enviar = (e) => {
+  const enviar = async (e) => {
     e.preventDefault();
-    const resultado = guardarSesion({ ...form, ejeId: Number(form.ejeId) }, sesion?.id ?? null);
+    const resultado = await guardarSesion({ ...form, ejeId: Number(form.ejeId) }, sesion?.id ?? null);
     if (resultado.ok) onCerrar();
     else setErrores(resultado.errores);
   };
@@ -38,7 +38,7 @@ export default function SesionFormModal({ sesion, onCerrar }) {
     <div className="prg-overlay" role="presentation">
       <form className="prg-modal" role="dialog" aria-modal="true" aria-labelledby="prg-form-titulo" onSubmit={enviar} noValidate>
         <h3 id="prg-form-titulo">{sesion ? 'Editar sesión' : 'Nueva sesión'}</h3>
-        {Object.keys(errores).length > 0 && <div className="prg-alerta prg-alerta--error">Revise los campos marcados antes de guardar.</div>}
+        {Object.keys(errores).length > 0 && <div className="prg-alerta prg-alerta--error">{errores.general || "Revise los campos marcados antes de guardar."}</div>}
         <Campo etiqueta="Nombre de la sesión" error={errores.nombre}>
           <input value={form.nombre} onChange={cambiar('nombre')} className={errores.nombre ? 'prg-invalido' : ''} />
         </Campo>
@@ -69,7 +69,7 @@ export default function SesionFormModal({ sesion, onCerrar }) {
         </Campo>
         <div className="prg-modal__acciones">
           <button type="button" className="prg-btn" onClick={onCerrar}>Cancelar</button>
-          <button type="submit" className="prg-btn prg-btn--primario">Guardar sesión</button>
+          <button type="submit" disabled={ocupado} className="prg-btn prg-btn--primario">Guardar sesión</button>
         </div>
       </form>
     </div>
