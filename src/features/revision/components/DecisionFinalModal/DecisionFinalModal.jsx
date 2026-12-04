@@ -21,19 +21,25 @@ function limpiarObservacion(texto) {
 }
 
 // Texto que se precarga a partir de lo que escribió cada revisor
-function textoSugerido(decision, trabajo, revisiones) {
+function textoSugerido(decision, revisiones) {
   const observaciones = revisiones
-    .map((r) => limpiarObservacion(r.observacion ?? r.comentarioAutor))
+    .map((r) => limpiarObservacion(r.comentarioAutor ?? ''))
+    .filter(Boolean)
     .join('; ')
 
+  const detalle = observaciones
+    ? ` Los revisores señalan las siguientes observaciones: ${observaciones}.`
+    : ''
+
   if (decision === 'Aceptar') {
-    const fortalezas = trabajo.fortalezas
-      ? ` Los revisores destacan ${trabajo.fortalezas}.`
-      : ''
-    return `El comité acepta el trabajo para presentación oral.${fortalezas} Antes de la versión final, atienda las siguientes observaciones: ${observaciones}.`
+    return `El comité acepta el trabajo para presentación oral.${
+      observaciones
+        ? ` Antes de la versión final, atienda las siguientes observaciones: ${observaciones}.`
+        : ''
+    }`
   }
 
-  return `El comité no acepta el trabajo en esta edición. Los revisores señalan las siguientes observaciones: ${observaciones}. Se invita a los autores a reformular el trabajo y presentarlo en una próxima edición.`
+  return `El comité no acepta el trabajo en esta edición.${detalle} Se invita a los autores a reformular el trabajo y presentarlo en una próxima edición.`
 }
 
 function DecisionFinalModal({
@@ -46,32 +52,33 @@ function DecisionFinalModal({
   onGuardarBorrador,
   onPublicar,
 }) {
-  const [decision, setDecision] = useState(
-    borrador?.decision ?? decisionInicial,
-  )
+  const [decision, setDecision] = useState(borrador?.decision ?? decisionInicial)
   const [texto, setTexto] = useState(
-    borrador?.retroalimentacion ??
-      textoSugerido(decisionInicial, trabajo, revisiones),
+    borrador?.retroalimentacion ?? textoSugerido(decisionInicial, revisiones),
   )
   const [editado, setEditado] = useState(borrador?.editado ?? false)
   const [intentoPublicar, setIntentoPublicar] = useState(false)
+  const [errorPublicar, setErrorPublicar] = useState('')
+  const [guardando, setGuardando] = useState(false)
   const dialogoRef = useRef(null)
 
-  // Escape cierra la ventana, el fondo no se desplaza y el foco entra al diálogo
+  // El fondo no se desplaza mientras la ventana está abierta y el foco entra al diálogo
+  useEffect(() => {
+    const overflowPrevio = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    dialogoRef.current?.focus()
+    return () => {
+      document.body.style.overflow = overflowPrevio
+    }
+  }, [])
+
+  // Escape cierra la ventana
   useEffect(() => {
     function alPresionar(evento) {
       if (evento.key === 'Escape') onCancelar()
     }
-
-    const overflowPrevio = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
     document.addEventListener('keydown', alPresionar)
-    dialogoRef.current?.focus()
-
-    return () => {
-      document.body.style.overflow = overflowPrevio
-      document.removeEventListener('keydown', alPresionar)
-    }
+    return () => document.removeEventListener('keydown', alPresionar)
   }, [onCancelar])
 
   const errorTexto = intentoPublicar && !texto.trim()
@@ -79,11 +86,11 @@ function DecisionFinalModal({
   function cambiarDecision(nueva) {
     setDecision(nueva)
     // Si el comité no tocó el texto, se actualiza la sugerencia
-    if (!editado) setTexto(textoSugerido(nueva, trabajo, revisiones))
+    if (!editado) setTexto(textoSugerido(nueva, revisiones))
   }
 
   function restaurarTexto() {
-    setTexto(textoSugerido(decision, trabajo, revisiones))
+    setTexto(textoSugerido(decision, revisiones))
     setEditado(false)
   }
 
@@ -91,10 +98,26 @@ function DecisionFinalModal({
     return { decision, retroalimentacion: texto, editado }
   }
 
+  // Publicar y guardar llaman al API: la pantalla de atrás devuelve
+  // { ok, error } y, si falló, el mensaje se muestra aquí.
+  async function ejecutar(accion) {
+    setErrorPublicar('')
+    setGuardando(true)
+    const resultado = await accion(obtenerDecision())
+    if (resultado && !resultado.ok) {
+      setErrorPublicar(resultado.error)
+      setGuardando(false)
+    }
+  }
+
   function manejarPublicar() {
     setIntentoPublicar(true)
     if (!texto.trim()) return
-    onPublicar(obtenerDecision())
+    ejecutar(onPublicar)
+  }
+
+  function manejarGuardar() {
+    ejecutar(onGuardarBorrador)
   }
 
   return (
@@ -111,8 +134,8 @@ function DecisionFinalModal({
           <div>
             <h2 id="dm-titulo">Decisión final del comité</h2>
             <p className="dm-subtitulo">
-              {trabajo.id} · promedio {promedio} · {revisiones.length}{' '}
-              revisiones entregadas
+              {trabajo.codigo} · promedio {promedio} · {revisiones.length}{' '}
+              {revisiones.length === 1 ? 'revisión entregada' : 'revisiones entregadas'}
             </p>
           </div>
           <button
@@ -187,9 +210,15 @@ function DecisionFinalModal({
                 Escriba la retroalimentación para el autor.
               </span>
             )}
+            {errorPublicar && (
+              <span className="dm-error" role="alert">
+                {errorPublicar}
+              </span>
+            )}
             <p className="dm-ayuda">
-              Precargado con los comentarios al autor de los{' '}
-              {revisiones.length} revisores. Puede editarlo antes de publicar.
+              Precargado con los comentarios al autor de los {revisiones.length}{' '}
+              {revisiones.length === 1 ? 'revisor' : 'revisores'}. Puede
+              editarlo antes de publicar.
             </p>
           </div>
 
@@ -208,19 +237,16 @@ function DecisionFinalModal({
           >
             Cancelar
           </button>
-          <button
-            type="button"
-            className="dm-enlace"
-            onClick={() => onGuardarBorrador(obtenerDecision())}
-          >
+          <button type="button" className="dm-enlace" onClick={manejarGuardar} disabled={guardando}>
             Guardar sin publicar
           </button>
           <button
             type="button"
             className="dm-btn dm-btn-primario"
             onClick={manejarPublicar}
+            disabled={guardando}
           >
-            Publicar decisión
+            {guardando ? 'Guardando…' : 'Publicar decisión'}
           </button>
         </footer>
       </div>

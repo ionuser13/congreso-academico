@@ -1,4 +1,5 @@
 import { useMemo, useState, useSyncExternalStore } from 'react';
+import { Link } from 'react-router-dom';
 import {
   ESTADO_TRABAJO,
   ETIQUETA_ESTADO_TRABAJO,
@@ -232,6 +233,7 @@ export default function TrabajosRecibidosPage() {
                 <th style={{ width: 150 }}>Tipo</th>
                 <th style={{ width: 160 }}>Revisores</th>
                 <th style={{ width: 110 }}>Estado</th>
+                <th style={{ width: 110 }}>Consolidado</th>
               </tr>
             </thead>
             <tbody>
@@ -265,6 +267,12 @@ export default function TrabajosRecibidosPage() {
                       )}
                     </td>
                     <td><BadgeEstado estado={t.estado} /></td>
+                    <td>
+                      {/* HU-5: puntajes de los revisores y decisión final del trabajo */}
+                      <Link to={`/trabajos-recibidos/${t.id}/consolidado`} className="hu4-btn hu4-btn--enlace">
+                        Ver consolidado
+                      </Link>
+                    </td>
                   </tr>
                 );
               })}
