@@ -9,7 +9,7 @@ import { capacidad, formatearFecha, horarioTrabajo, nombreEje, trabajosSinSesion
 export default function AsignarTrabajosPage() {
   const { idSesion } = useParams();
   const navigate = useNavigate();
-  const { programa, trabajos, ejes, agregarTrabajo, quitarTrabajo, moverTrabajo, notificar } = usePrograma();
+  const { programa, trabajos, ejes, agregarTrabajo, quitarTrabajo, moverTrabajo, notificar, ocupado } = usePrograma();
   const [porQuitar, setPorQuitar] = useState(null);
   const sesion = programa.sesiones.find((s) => s.id === Number(idSesion));
 
@@ -40,7 +40,7 @@ export default function AsignarTrabajosPage() {
           <h2 className="prg-titulo">Asignar trabajos a la sesión</h2>
           <p className="prg-subtitulo">Sesión seleccionada: {sesion.nombre} · {formatearFecha(sesion.fecha)} · {sesion.horaInicio}–{sesion.horaFin} · Sala {sesion.sala}</p>
         </div>
-        <button type="button" className="prg-btn prg-btn--primario" onClick={guardar}>Guardar sesión</button>
+        <button type="button" className="prg-btn prg-btn--primario" disabled={ocupado} onClick={guardar}>Guardar sesión</button>
       </div>
 
       <div className="prg-dos-columnas">
@@ -54,7 +54,7 @@ export default function AsignarTrabajosPage() {
                 <p className="prg-item__titulo">{t.titulo}</p>
                 <span className="prg-codigo">{nombreEje(ejes, t.ejeId)} · {t.tipo}</span>
               </div>
-              <button type="button" className="prg-btn prg-btn--chico" onClick={() => agregarTrabajo(sesion.id, t.id)}>Agregar →</button>
+              <button type="button" className="prg-btn prg-btn--chico" disabled={ocupado} onClick={() => agregarTrabajo(sesion.id, t.id)}>Agregar →</button>
             </div>
           ))}
         </section>
@@ -71,8 +71,8 @@ export default function AsignarTrabajosPage() {
                   <span className="prg-codigo">{t.codigo} · {h.inicio} – {h.fin}</span>
                 </div>
                 <div className="prg-mover">
-                  <button type="button" className="prg-enlace" disabled={i === 0} onClick={() => moverTrabajo(sesion.id, i, -1)}>▲ Subir</button>
-                  <button type="button" className="prg-enlace" disabled={i === dentro.length - 1} onClick={() => moverTrabajo(sesion.id, i, 1)}>▼ Bajar</button>
+                  <button type="button" className="prg-enlace" disabled={ocupado || i === 0} onClick={() => moverTrabajo(sesion.id, i, -1)}>▲ Subir</button>
+                  <button type="button" className="prg-enlace" disabled={ocupado || i === dentro.length - 1} onClick={() => moverTrabajo(sesion.id, i, 1)}>▼ Bajar</button>
                   <button type="button" className="prg-enlace prg-enlace--peligro" onClick={() => setPorQuitar(t)}>Quitar</button>
                 </div>
               </div>

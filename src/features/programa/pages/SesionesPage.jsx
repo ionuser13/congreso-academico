@@ -11,7 +11,7 @@ const TOTAL_ESCALA = 6 * 60;
 
 // Vista 6.1 — Armado de sesiones (comité).
 export default function SesionesPage() {
-  const { programa, trabajos, ejes, publicarPrograma, reiniciarDatos } = usePrograma();
+  const { programa, trabajos, ejes, publicarPrograma, eliminarSesion, ocupado } = usePrograma();
   const navigate = useNavigate();
   const [modal, setModal] = useState(null); // null = cerrado, 'nueva' o la sesión a editar
   const sesiones = ordenarSesiones(programa.sesiones);
@@ -29,7 +29,7 @@ export default function SesionesPage() {
           <p className="prg-subtitulo">{sesiones.length} sesiones · {trabajos.length} trabajos aceptados</p>
         </div>
         <div className="prg-acciones">
-          <button type="button" className="prg-btn" onClick={publicarPrograma}>Publicar programa</button>
+          <button type="button" className="prg-btn" disabled={ocupado} onClick={publicarPrograma}>Publicar programa</button>
           <button type="button" className="prg-btn prg-btn--primario" onClick={() => setModal('nueva')}>Nueva sesión</button>
         </div>
       </div>
@@ -62,7 +62,7 @@ export default function SesionesPage() {
                   <td className="prg-celda-acciones">
                     <button type="button" className="prg-enlace" onClick={() => setModal(s)}>Editar</button>
                     {' · '}
-                    <button type="button" className="prg-enlace" onClick={() => navigate(`/comite/programa/sesion/${s.id}`)}>Trabajos</button>
+                    <button type="button" className="prg-enlace" onClick={() => navigate(`/comite/programa/sesion/${s.id}`)}>Trabajos</button> · <button type="button" disabled={ocupado} className="prg-enlace" onClick={()=>{if(window.confirm("¿Eliminar esta sesión y sus asignaciones?")) eliminarSesion(s.id);}}>Eliminar</button>
                   </td>
                 </tr>
               ))}
@@ -97,7 +97,7 @@ export default function SesionesPage() {
             <div><dt>Sin sesión</dt><dd className="prg-pendiente">{trabajos.length - asignados}</dd></div>
           </dl>
           <p className="prg-ayuda">El alta y la edición de sesiones se realizan en modal, con validación de solapamiento de sala y hora.</p>
-          <button type="button" className="prg-enlace" onClick={reiniciarDatos}>Restablecer datos de ejemplo</button>
+          
         </section>
       </div>
 
