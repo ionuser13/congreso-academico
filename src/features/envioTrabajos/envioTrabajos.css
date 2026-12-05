@@ -614,3 +614,5 @@
   margin-top: 6px;
   padding-top: 10px !important;
 }
+
+.et-cargando { padding: 48px 0; text-align: center; color: var(--color-text-muted); }

@@ -1,33 +1,19 @@
 import { useMemo, useState } from 'react';
-import { listarTrabajosDe } from '../services/trabajosService';
-import { obtenerDictamen, obtenerSeguimiento } from '../services/lecturaRevision';
-import { ORDEN_FILTROS, estadoVisible } from '../utils/estadosTrabajo';
+import { listarMisTrabajos } from '../services/trabajosService';
+import { ORDEN_FILTROS } from '../utils/estadosTrabajo';
 import { normalizar } from '../utils/formatos';
-import { useRecepcion } from './useRecepcion';
+import { useCarga } from './useCarga';
 
 const POR_PAGINA = 6;
 
-export function useMisTrabajos(usuario) {
-  const { etapa } = useRecepcion();
+export function useMisTrabajos() {
+  const { cargando, error, datos, recargar } = useCarga(listarMisTrabajos, []);
   const [filtro, setFiltroState] = useState('todos');
   const [busqueda, setBusquedaState] = useState('');
   const [pagina, setPagina] = useState(1);
 
-  const todos = useMemo(
-    () =>
-      listarTrabajosDe(usuario)
-        .map((t) => {
-          const dictamen = obtenerDictamen(t.id, etapa);
-          const seguimiento = obtenerSeguimiento(t.id, etapa);
-          return { 
-            ...t, 
-            visible: estadoVisible(t, etapa, dictamen, seguimiento), 
-            dictamen 
-          };
-        })
-        .sort((a, b) => a.id - b.id), // Ordenamiento numérico correcto para IDs numéricos
-    [usuario?.id, usuario?.correo, etapa],
-  );
+  // El servidor ya entrega `visible` y `dictamen` (solo lo mínimo para la tarjeta).
+  const todos = useMemo(() => [...(datos ?? [])].sort((a, b) => a.id.localeCompare(b.id)), [datos]);
 
   const conteos = useMemo(() => {
     const c = {};
@@ -42,7 +28,7 @@ export function useMisTrabajos(usuario) {
     return todos.filter(
       (t) =>
         (filtro === 'todos' || t.visible === filtro) &&
-        (!q || normalizar(t.titulo).includes(q) || normalizar(t.codigo || '').includes(q)),
+        (!q || normalizar(t.titulo).includes(q) || normalizar(t.id).includes(q)),
     );
   }, [todos, filtro, busqueda]);
 
@@ -51,6 +37,7 @@ export function useMisTrabajos(usuario) {
   const visibles = filtrados.slice((paginaSegura - 1) * POR_PAGINA, paginaSegura * POR_PAGINA);
 
   return {
+    cargando, error, recargar,
     todos, filtrados, visibles, conteos, estadosPresentes, filtro, busqueda,
     setFiltro: (f) => { setFiltroState(f); setPagina(1); },
     setBusqueda: (b) => { setBusquedaState(b); setPagina(1); },
