@@ -1,37 +1,48 @@
+// pages/CoautoresPage.jsx
 import { useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import Boton from '../components/common/Boton';
 import Aviso from '../components/common/Aviso';
 import BannerEtapa from '../components/common/BannerEtapa';
+import { Cargando, ErrorCarga } from '../components/common/EstadoCarga';
 import PasosTrabajo, { TOTAL_PASOS } from '../components/common/PasosTrabajo';
 import TarjetaLateral from '../components/common/TarjetaLateral';
 import TablaCoautores from '../components/coautores/TablaCoautores';
 import FormularioCoautor from '../components/coautores/FormularioCoautor';
-import { useUsuario } from '../hooks/useUsuario';
-import { useRecepcion } from '../hooks/useRecepcion';
-import { useTrabajo } from '../hooks/useTrabajo';
+import { useEdicion } from '../context/EdicionContext';
+import { useCarga } from '../hooks/useCarga';
 import { useCoautores } from '../hooks/useCoautores';
-import { actualizarTrabajo } from '../services/trabajosService';
-import { obtenerTipo } from '../services/lecturaEdicion';
-import { puedeEditar } from '../utils/reglasTrabajo';
+import { useUsuario } from '../hooks/useUsuario';
+import { guardarCoautores, obtenerDetalle } from '../services/trabajosService';
 
-function Contenido({ trabajo, tipo, usuario }) {
+function Contenido({ detalle }) {
   const navigate = useNavigate();
-  const c = useCoautores(trabajo, tipo, usuario);
-  const [error, setError] = useState(null);
+  const usuario = useUsuario();
+  const { obtenerTipo, recargar: recargarEdicion } = useEdicion();
+  const trabajo = detalle.trabajo;
+  const tipo = obtenerTipo(trabajo.tipoId);
+  const c = useCoautores(trabajo, tipo);
+  const [errores, setErrores] = useState([]);
+  const [guardando, setGuardando] = useState(false);
 
   const total = 1 + c.coautores.length;
+
   const continuar = async () => {
+    setErrores([]);
     try {
-      await actualizarTrabajo(trabajo.id, {
-        coautores: c.coautores,
-        correspondencia: c.correspondencia,
-        correspondenciaConfirmada: true,
-      });
+      setGuardando(true);
+      await guardarCoautores(
+        trabajo.id,
+        { coautores: c.coautores, correspondencia: c.correspondencia },
+        trabajo.version,
+      );
       navigate(`/trabajos/nuevo/${trabajo.id}`, {
         state: { aviso: { tipo: trabajo.estado === 'enviado' ? 'guardado' : 'borrador', en: new Date().toISOString() } },
       });
-    } catch (e) { setError(e.message); }
+    } catch (e) {
+      setErrores(e.campos ? Object.values(e.campos) : [e.message]);
+      if (e.codigo === 'RECEPCION_CERRADA') recargarEdicion();
+    } finally { setGuardando(false); }
   };
 
   return (
@@ -41,17 +52,21 @@ function Contenido({ trabajo, tipo, usuario }) {
         <div>
           <h1 className="et-h1">Coautores</h1>
           <p className="et-suave">
-            Paso 2 de {TOTAL_PASOS} · {trabajo.codigo ?? trabajo.id} · {tipo?.nombre}
+            Paso 2 de {TOTAL_PASOS} · {trabajo.id} · {tipo?.nombre}
             {c.admite ? ` (hasta ${c.max} coautores)` : ' (no admite coautores)'}
           </p>
         </div>
         <div className="et-acciones">
           <Boton variante="secundario" to={`/trabajos/nuevo/${trabajo.id}/editar`}>Volver a datos generales</Boton>
-          <Boton onClick={continuar}>Continuar</Boton>
+          <Boton onClick={continuar} deshabilitado={guardando}>Continuar</Boton>
         </div>
       </header>
       <PasosTrabajo actual={2} />
-      {error && <Aviso tono="error">{error}</Aviso>}
+      {errores.length > 0 && (
+        <Aviso tono="error">
+          {errores.map((m) => <span key={m}>{m}<br /></span>)}
+        </Aviso>
+      )}
 
       <div className="et-grid">
         <section className="et-card">
@@ -95,14 +110,12 @@ function Contenido({ trabajo, tipo, usuario }) {
 
 export default function CoautoresPage() {
   const { id } = useParams();
-  const usuario = useUsuario();
-  const { etapa } = useRecepcion();
-  const { trabajo } = useTrabajo(id);
+  const { cargando, error, datos } = useCarga(() => obtenerDetalle(id), [id]);
 
-  if (trabajo === null) return <Navigate to="/mis-trabajos" replace />;
-  if (trabajo && !puedeEditar(trabajo, usuario, etapa)) return <Navigate to={`/mis-trabajos/${id}`} replace />;
-  
-  if (!trabajo) return null; // Estado de carga defensivo
-
-  return <Contenido trabajo={trabajo} tipo={obtenerTipo(trabajo.tipoId)} usuario={usuario} />;
+  if (cargando) return <Cargando />;
+  if (error) {
+    return error.status === 404 ? <Navigate to="/mis-trabajos" replace /> : <ErrorCarga error={error} />;
+  }
+  if (!datos.permisos.puedeEditar) return <Navigate to={`/mis-trabajos/${id}`} replace />;
+  return <Contenido detalle={datos} />;
 }

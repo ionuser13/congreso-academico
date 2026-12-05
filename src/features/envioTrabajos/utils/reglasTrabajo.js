@@ -4,37 +4,10 @@ import { miles } from './formatos';
 
 const norm = (c) => (c || '').trim().toLowerCase();
 
-export const esAutorPrincipal = (t, u) => {
-  if (!u || !t) return false;
-  // Compara el autorPrincipalId del trabajo con el id del usuario logueado
-  if (t.autorPrincipalId != null && u.id != null) {
-    return Number(t.autorPrincipalId) === Number(u.id);
-  }
-  return false;
-};
+export const esAutorPrincipal = (t, u) => !!u && t.autorPrincipal.usuarioId === u.id;
 
-export const esCoautor = (t, u) => {
-  if (!u || !t) return false;
-  const coautores = Array.isArray(t.coautores) ? t.coautores : [];
-  
-  return coautores.some((c) => {
-    // 1. Si el coautor tiene usuarioId registrado, se compara con el id del usuario
-    if (c?.usuarioId != null && u?.id != null) {
-      return Number(c.usuarioId) === Number(u.id);
-    }
-    // 2. Fallback por correo si estuviera presente
-    if (c?.correo && u?.correo) {
-      return norm(c.correo) === norm(u.correo);
-    }
-    return false;
-  });
-};
+export const esCoautor = (t, u) => !!u && t.coautores.some((c) => norm(c.correo) === norm(u.correo));
 
-export const puedeVer = (t, u) => {
-  if (!t || !u) return false;
-  return esAutorPrincipal(t, u) || esCoautor(t, u);
-};
-/** Editar: solo el autor principal y solo con la recepción abierta */
 export const puedeEditar = (t, u, etapa) => etapa === ETAPAS.ABIERTA && esAutorPrincipal(t, u);
 
 export function listaVerificacion(t) {
@@ -64,9 +37,11 @@ export function textoRequisitos(tipo) {
   if (!tipo) return 'Seleccione un tipo de trabajo para ver sus requisitos.';
   const partes = [
     tipo.nombre,
-    tipo.maxPalabras ? `hasta ${miles(tipo.maxPalabras)} palabras` : null,
+    tipo.extensionMaxima ? `hasta ${miles(tipo.extensionMaxima)} ${tipo.unidadExtension || ''}`.trim() : null,
     tipo.formato || null,
-    tipo.admiteCoautores ? `admite hasta ${tipo.maxCoautores} coautores` : 'no admite coautores',
+    tipo.admiteCoautores && tipo.maxCoautores > 0
+      ? `admite hasta ${tipo.maxCoautores} coautores`
+      : 'no admite coautores',
   ].filter(Boolean);
   return `${partes.join(' · ')}.`;
 }

@@ -1,80 +1,57 @@
-import { useEffect, useState } from 'react';
+// pages/DatosGeneralesPage.jsx
+import { useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import Boton from '../components/common/Boton';
 import Aviso from '../components/common/Aviso';
 import BannerEtapa from '../components/common/BannerEtapa';
+import { Cargando, ErrorCarga } from '../components/common/EstadoCarga';
 import PasosTrabajo, { TOTAL_PASOS } from '../components/common/PasosTrabajo';
 import TarjetaLateral from '../components/common/TarjetaLateral';
 import FormularioDatosGenerales from '../components/forms/FormularioDatosGenerales';
-import { useUsuario } from '../hooks/useUsuario';
-import { useRecepcion } from '../hooks/useRecepcion'; 
-import { useTrabajo } from '../hooks/useTrabajo';
+import { useEdicion } from '../context/EdicionContext';
+import { useCarga } from '../hooks/useCarga';
+import { useRecepcion } from '../hooks/useRecepcion';
 import { useTrabajoForm } from '../hooks/useTrabajoForm';
-import { actualizarTrabajo, crearTrabajo } from '../services/trabajosService';
-import { obtenerEjes, obtenerTipo, obtenerTipos } from '../services/lecturaEdicion';
-import { puedeEditar, textoRequisitos } from '../utils/reglasTrabajo';
-import { textoResumenErrores } from '../utils/validacionesTrabajo';
+import { actualizarTrabajo, crearTrabajo, obtenerDetalle } from '../services/trabajosService';
+import { textoRequisitos } from '../utils/reglasTrabajo';
+import { erroresDeServidor, textoResumenErrores } from '../utils/validacionesTrabajo';
 
-export default function DatosGeneralesPage() {
-  const { id } = useParams();
+function Contenido({ id, detalle }) {
   const navigate = useNavigate();
-  const usuario = useUsuario();
-  const { etapa, abierta } = useRecepcion();
-  const { trabajo } = useTrabajo(id);
-  
+  const { datos: cat, obtenerTipo, recargar: recargarEdicion } = useEdicion();
+  const trabajo = detalle?.trabajo ?? null;
   const form = useTrabajoForm(trabajo);
   const [errorServicio, setErrorServicio] = useState(null);
   const [guardando, setGuardando] = useState(false);
 
-  // Sincronizamos el formulario si el trabajo cambia o se carga asíncronamente
-  useEffect(() => {
-    if (trabajo) {
-      // Re-inicializamos o actualizamos los valores del form si es necesario
-    }
-  }, [trabajo]);
-
-  if (id && trabajo === null) return <Navigate to="/mis-trabajos" replace />;
-  if (id && trabajo && !puedeEditar(trabajo, usuario, etapa)) return <Navigate to={`/mis-trabajos/${id}`} replace />;
-  
-  if (!id && !abierta) {
-    return (
-      <main className="et-pagina">
-        <Aviso tono="ambar" titulo="La recepción ya cerró.">No es posible registrar nuevos trabajos.</Aviso>
-        <Boton variante="secundario" to="/mis-trabajos">Ir a mis trabajos</Boton>
-      </main>
-    );
-  }
-
   const esEnviado = trabajo?.estado === 'enviado';
   const tipo = obtenerTipo(form.valores.tipoId);
-  const hayErrores = Object.keys(form.errores).length > 0;
+  const nErrores = Object.keys(form.errores).length;
 
-  const persistir = async () => {
-    const datos = { ...form.valores };
-    return id ? actualizarTrabajo(id, datos) : crearTrabajo(datos, usuario);
+  const persistir = () =>
+    id ? actualizarTrabajo(id, form.valores, trabajo.version) : crearTrabajo(form.valores);
+
+  const manejarError = (err) => {
+    if (err.campos) { form.setErrores(erroresDeServidor(err.campos)); setErrorServicio(null); }
+    else setErrorServicio(err.message);
+    if (err.codigo === 'RECEPCION_CERRADA') recargarEdicion();
   };
 
   const guardarBorrador = async () => {
     setErrorServicio(null);
     if (esEnviado) {
-      const e = form.validar();
-      if (Object.keys(e).length) return;
+      if (Object.keys(form.validar()).length) return;
     } else if (!form.valores.titulo.trim()) {
       form.setErrores({ titulo: { mensaje: 'Ingrese al menos el título para guardar el borrador.', resumen: 'falta el título' } });
       return;
     }
     try {
       setGuardando(true);
-      const t = await persistir();
-      navigate(`/trabajos/nuevo/${t.id}`, { 
+      const r = await persistir();
+      navigate(`/trabajos/nuevo/${r.trabajo.id}`, {
         state: { aviso: { tipo: esEnviado ? 'guardado' : 'borrador', en: new Date().toISOString() } },
-        replace: true 
       });
-    } catch (err) { 
-      setErrorServicio(err.message); 
-    } finally { 
-      setGuardando(false); 
-    }
+    } catch (err) { manejarError(err); } finally { setGuardando(false); }
   };
 
   const continuar = async () => {
@@ -82,13 +59,9 @@ export default function DatosGeneralesPage() {
     if (Object.keys(form.validar()).length) return;
     try {
       setGuardando(true);
-      const t = await persistir();
-      navigate(`/trabajos/nuevo/${t.id}/coautores`);
-    } catch (err) { 
-      setErrorServicio(err.message); 
-    } finally { 
-      setGuardando(false); 
-    }
+      const r = await persistir();
+      navigate(`/trabajos/nuevo/${r.trabajo.id}/coautores`);
+    } catch (err) { manejarError(err); } finally { setGuardando(false); }
   };
 
   return (
@@ -103,14 +76,14 @@ export default function DatosGeneralesPage() {
           <button type="button" className="et-enlace et-enlace--fuerte" onClick={guardarBorrador} disabled={guardando}>
             {esEnviado ? 'Guardar cambios' : 'Guardar como borrador'}
           </button>
-          <Boton onClick={continuar} disabled={guardando}>Continuar a coautores</Boton>
+          <Boton onClick={continuar} deshabilitado={guardando}>Continuar a coautores</Boton>
         </div>
       </header>
 
       <PasosTrabajo actual={1} />
 
-      {hayErrores && (
-        <Aviso tono="error" titulo={`No se pudo continuar: revise ${Object.keys(form.errores).length} ${Object.keys(form.errores).length === 1 ? 'campo' : 'campos'}`}>
+      {nErrores > 0 && (
+        <Aviso tono="error" titulo={`No se pudo continuar: revise ${nErrores} ${nErrores === 1 ? 'campo' : 'campos'}`}>
           <br />{textoResumenErrores(form.errores)}
         </Aviso>
       )}
@@ -118,13 +91,9 @@ export default function DatosGeneralesPage() {
 
       <div className="et-grid">
         <FormularioDatosGenerales
-          valores={form.valores} 
-          errores={form.errores}
-          tipos={obtenerTipos()} 
-          ejes={obtenerEjes()}
-          onCambio={form.cambiar} 
-          onAgregarPalabra={form.agregarPalabra} 
-          onQuitarPalabra={form.quitarPalabra}
+          valores={form.valores} errores={form.errores}
+          tipos={cat.tipos} ejes={cat.ejes}
+          onCambio={form.cambiar} onAgregarPalabra={form.agregarPalabra} onQuitarPalabra={form.quitarPalabra}
         />
         <div className="et-lateral-col">
           <TarjetaLateral titulo="Requisitos del tipo elegido">
@@ -135,7 +104,7 @@ export default function DatosGeneralesPage() {
             <p className="et-suave">Verifique que el documento no contenga los nombres de los autores: la revisión es ciega.</p>
             <p className="et-suave">Podrá editar el trabajo hasta el cierre de la recepción.</p>
           </TarjetaLateral>
-          {hayErrores && (
+          {nErrores > 0 && (
             <TarjetaLateral tono="ambar" titulo="Sus cambios no se han guardado">
               <p>Puede guardar el trabajo como borrador y corregir los campos más tarde, antes del cierre de la recepción.</p>
             </TarjetaLateral>
@@ -145,4 +114,25 @@ export default function DatosGeneralesPage() {
       <p><Link to="/mis-trabajos" className="et-enlace">Cancelar y volver a mis trabajos</Link></p>
     </main>
   );
+}
+
+export default function DatosGeneralesPage() {
+  const { id } = useParams();
+  const { abierta } = useRecepcion();
+  const { cargando, error, datos } = useCarga(() => (id ? obtenerDetalle(id) : Promise.resolve(null)), [id]);
+
+  if (id && cargando) return <Cargando />;
+  if (id && error) {
+    return error.status === 404 ? <Navigate to="/mis-trabajos" replace /> : <ErrorCarga error={error} />;
+  }
+  if (id && datos && !datos.permisos.puedeEditar) return <Navigate to={`/mis-trabajos/${id}`} replace />;
+  if (!id && !abierta) {
+    return (
+      <main className="et-pagina">
+        <Aviso tono="ambar" titulo="La recepción ya cerró.">No es posible registrar nuevos trabajos.</Aviso>
+        <Boton variante="secundario" to="/mis-trabajos">Ir a mis trabajos</Boton>
+      </main>
+    );
+  }
+  return <Contenido key={id ?? 'nuevo'} id={id} detalle={datos} />;
 }

@@ -11,7 +11,7 @@ export function useCoautores(trabajo, tipo, usuario) {
   // Obtenemos el autor principal de forma segura (soporta objeto o fallback a usuario/datos por defecto)
   const principal = trabajo.autorPrincipal || {
     usuarioId: trabajo.autorPrincipalId || usuario?.id || null,
-    nombreCompleto: usuario?.nombreCompleto || usuario?.nombre || 'Autor Principal',
+    nombreCompleto: `${usuario.nombres} ${usuario.apellidos}`,
     correo: usuario?.correo || 'autor@ulima.edu.pe',
     institucion: usuario?.institucion || 'Universidad de Lima',
   };
