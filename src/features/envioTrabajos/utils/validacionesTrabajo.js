@@ -62,3 +62,12 @@ export function validarCoautor(c, existentes) {
   if (!c.institucion.trim()) e.institucion = 'Ingrese la institución.';
   return e;
 }
+
+/** { campo: 'Mensaje.' } → { campo: { mensaje, resumen } } */
+export const erroresDeServidor = (campos = {}) =>
+  Object.fromEntries(
+    Object.entries(campos).map(([k, m]) => [
+      k,
+      { mensaje: m, resumen: String(m).replace(/\.$/, '').replace(/^./, (c) => c.toLowerCase()) },
+    ]),
+  );

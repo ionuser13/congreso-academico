@@ -1,10 +1,7 @@
-import { useMemo } from 'react';
-import { obtenerEtapa, obtenerFechas } from '../services/lecturaEdicion'
+import { useEdicion } from '../context/EdicionContext';
 import { ETAPAS } from '../utils/estadosTrabajo';
 
 export function useRecepcion() {
-    return useMemo(() => {
-        const etapa = obtenerEtapa();
-        return { etapa, fechas: obtenerFechas(), abierta: etapa === ETAPAS.ABIERTA};
-    }, []);
+  const { datos } = useEdicion();
+  return { etapa: datos.etapa, fechas: datos.fechas, abierta: datos.etapa === ETAPAS.ABIERTA };
 }
