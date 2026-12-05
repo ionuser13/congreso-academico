@@ -10,14 +10,15 @@
 //   /revisiones/resumen-trabajos    revisiones por trabajo     (HU-4, mío)
 //   /revisiones/candidatos/:id      candidatos con conflicto   (HU-4, mío)
 //   /revisiones                     crear y retirar            (HU-4, mío)
+//   /revisiones/trabajos            trabajos recibidos         (HU-4, mío)
 //   /usuarios                       autores de los trabajos    (HU-1)
 //   /ediciones/1                    ejes, tipos y fechas       (HU-2)
 //
-// PENDIENTE: el código, título y eje de cada trabajo todavía salen del JSON
-// local. El GET /trabajos de HU-3 devuelve solo los trabajos del usuario
-// logueado (listarMisTrabajos), así que el comité no tiene por ahí la lista
-// completa; hace falta que HU-3 permita al rol comité listar los trabajos
-// enviados. Cuando exista, se cambia una sola función: cargarTrabajos().
+// El listado de trabajos sale de /revisiones/trabajos (HU-4). No se usa el
+// GET /trabajos de HU-3 porque ese devuelve solo los trabajos del usuario
+// logueado y responde 403 al rol comité. Si algún día HU-3 expone un listado
+// para el comité, se cambia una sola función: cargarTrabajosRecibidos().
+// El JSON local queda como respaldo si el endpoint no responde.
 import api from '../../../api/base';
 import { obtenerEdicion } from '../../../services/edicionService';
 import trabajosLocales from '../../../shared/mocks/trabajos.json';
@@ -67,6 +68,7 @@ export const ETIQUETA_CONFLICTO = {
 
 const cache = {
   revisores: [],
+  trabajos: [],
   revisiones: [],
   seguimiento: [],
   totales: { total: 0, entregadas: 0, pendientesEnPlazo: 0, vencidas: 0 },
@@ -133,8 +135,24 @@ async function cargarUsuarios() {
 }
 
 // PENDIENTE HU-3: reemplazar por `await api.get('/trabajos')`.
+// Trae los trabajos del API. Si ese endpoint no está en la rama que se esté
+// corriendo, se queda con el JSON local en vez de tumbar toda la carga.
+async function cargarTrabajosRecibidos() {
+  try {
+    const trabajos = await api.get('/revisiones/trabajos');
+    cache.trabajos = (trabajos ?? []).map((t) => ({
+      ...t,
+      autorPrincipalId: t.autorPrincipal?.id ?? null,
+    }));
+  } catch {
+    cache.trabajos = [];
+  }
+}
+
+// Si el API respondió, se usa lo del servidor; si no, el JSON local, para que
+// las vistas sigan dibujándose aunque falte ese endpoint.
 function cargarTrabajos() {
-  return trabajosLocales;
+  return cache.trabajos.length ? cache.trabajos : trabajosLocales;
 }
 
 export async function cargarDatos() {
@@ -153,6 +171,7 @@ export async function cargarDatos() {
       api.get('/revisiones/resumen-trabajos'),
       // Incluye las retiradas: HU-5 recorre los ids y no debe encontrar huecos.
       api.get('/revisiones?incluirRetiradas=true'),
+      cargarTrabajosRecibidos(),
     ]);
 
     cache.revisiones = revisiones ?? [];
