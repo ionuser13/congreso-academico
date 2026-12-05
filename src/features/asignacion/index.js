@@ -12,7 +12,10 @@ export {
   detectarConflicto,
   CONFLICTO,
   ESTADO_REVISION,
-  FECHA_REFERENCIA,
+  fechaReferencia,
   formatearFecha,
   suscribir,
+  cargarDatos,
+  estaCargando,
+  obtenerErrorCarga,
 } from './services/asignacionService';
