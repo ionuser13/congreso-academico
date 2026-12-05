@@ -1,7 +1,7 @@
 // URL del API (repositorio del backend).
 // En local:      http://localhost:3005
 // Desplegado:    la URL de Domains del proyecto del API en Vercel (termina en .vercel.app)
-const URI = 'http://localhost:3005'
+const URI = import.meta.env.VITE_API_URL || 'http://localhost:3005'
 
 // Misma clave con la que HU-1 (authService) guarda la sesión.
 const CLAVE_SESION = 'congreso.sesion';
