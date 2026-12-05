@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 import {
   CONFLICTO,
@@ -6,10 +6,8 @@ import {
   MAX_REVISORES,
   MIN_REVISORES,
   candidatosPara,
-  detectarConflicto,
   fechaLimiteRevision,
   obtenerTrabajo,
-  obtenerRevisores,
   asignarRevisores,
 } from '../services/asignacionService';
 import Aviso from './Aviso';
@@ -32,29 +30,52 @@ export default function ModalAsignar({ trabajoIds, onCerrar, onAsignado }) {
   const [justificar, setJustificar] = useState(false);
   const [justificacion, setJustificacion] = useState('');
   const [busqueda, setBusqueda] = useState('');
+  const [candidatos, setCandidatos] = useState([]);
+  const [cargandoCandidatos, setCargandoCandidatos] = useState(true);
+  const [errorCandidatos, setErrorCandidatos] = useState(null);
+  // false cuando el API no pudo verificar el conflicto por faltar HU-3
+  // y la lista se calculó en el navegador.
+  const [verificadoEnServidor, setVerificadoEnServidor] = useState(true);
+  const [enviando, setEnviando] = useState(false);
 
-  // Para un solo trabajo se excluye a quien ya está asignado.
-  // En lote se parte de todos los revisores y se evalúa el peor conflicto.
-  const candidatos = useMemo(() => {
-    if (!enLote) return candidatosPara(trabajoIds[0]);
-    return obtenerRevisores()
-      .map((r) => {
-        let peor = CONFLICTO.NINGUNO;
-        trabajos.forEach((t) => {
-          const c = detectarConflicto(t, r);
-          if (c === CONFLICTO.COAUTORIA) peor = CONFLICTO.COAUTORIA;
-          else if (c === CONFLICTO.INSTITUCION && peor === CONFLICTO.NINGUNO) {
-            peor = CONFLICTO.INSTITUCION;
-          }
-        });
-        return { ...r, conflicto: peor };
-      })
-      .sort((a, b) => {
+  // Los candidatos y su conflicto los calcula el API (HU-4), que consulta
+  // los autores del trabajo. Para el lote se pide trabajo por trabajo y se
+  // conserva el peor conflicto de cada revisor.
+  useEffect(() => {
+    let vigente = true;
+    setCargandoCandidatos(true);
+    setErrorCandidatos(null);
+
+    Promise.all(trabajoIds.map((id) => candidatosPara(id)))
+      .then((respuestas) => {
+        if (!vigente) return;
+        setVerificadoEnServidor(respuestas.every((r) => r.desdeServidor));
+
         const orden = { ninguno: 0, institucion: 1, coautoria: 2 };
-        if (a.conflicto !== b.conflicto) return orden[a.conflicto] - orden[b.conflicto];
-        return a.pendientes - b.pendientes;
-      });
-  }, [enLote, trabajoIds, trabajos]);
+        const porId = new Map();
+        respuestas.forEach(({ candidatos: lista }) => {
+          lista.forEach((r) => {
+            const previo = porId.get(r.id);
+            if (!previo) { porId.set(r.id, { ...r }); return; }
+            // se queda el conflicto más grave entre los trabajos del lote
+            if (orden[r.conflicto] > orden[previo.conflicto]) {
+              porId.set(r.id, { ...previo, conflicto: r.conflicto, etiquetaConflicto: r.etiquetaConflicto });
+            }
+          });
+        });
+
+        setCandidatos(
+          [...porId.values()].sort((a, b) =>
+            a.conflicto !== b.conflicto
+              ? orden[a.conflicto] - orden[b.conflicto]
+              : a.pendientes - b.pendientes),
+        );
+      })
+      .catch((error) => { if (vigente) setErrorCandidatos(error.message); })
+      .finally(() => { if (vigente) setCargandoCandidatos(false); });
+
+    return () => { vigente = false; };
+  }, [trabajoIds]);
 
   const visibles = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
@@ -97,14 +118,21 @@ export default function ModalAsignar({ trabajoIds, onCerrar, onAsignado }) {
     motivoBloqueo = 'Indique la fecha límite de la revisión';
   }
 
-  function confirmar() {
-    const resultado = asignarRevisores({
-      trabajoIds,
-      revisorIds: seleccionados,
-      fechaLimite,
-      justificacion: requiereJustificacion ? justificacion.trim() : null,
-    });
-    onAsignado(resultado);
+  async function confirmar() {
+    setEnviando(true);
+    try {
+      const resultado = await asignarRevisores({
+        trabajoIds,
+        revisorIds: seleccionados,
+        fechaLimite,
+        justificacion: requiereJustificacion ? justificacion.trim() : null,
+      });
+      onAsignado(resultado);
+    } catch (error) {
+      setErrorCandidatos(error.message);
+    } finally {
+      setEnviando(false);
+    }
   }
 
   const subtitulo = enLote
@@ -127,6 +155,18 @@ export default function ModalAsignar({ trabajoIds, onCerrar, onAsignado }) {
         </div>
 
         <div className="hu4-modal__cuerpo">
+          {errorCandidatos && (
+            <Aviso tipo="peligro">{errorCandidatos}</Aviso>
+          )}
+
+          {!verificadoEnServidor && !errorCandidatos && (
+            <Aviso tipo="alerta">
+              El servidor todavía no puede verificar la coautoría (la tabla de trabajos es de
+              HU-3). El conflicto que se muestra se calculó con los datos locales: revíselo antes
+              de confirmar.
+            </Aviso>
+          )}
+
           {(hayCoautoria || hayInstitucion) && (
             <Aviso tipo={hayCoautoria ? 'peligro' : 'alerta'}>
               <strong>Conflicto detectado:</strong>{' '}
@@ -210,7 +250,9 @@ export default function ModalAsignar({ trabajoIds, onCerrar, onAsignado }) {
                 {visibles.length === 0 && (
                   <tr>
                     <td colSpan={5} style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>
-                      Ningún revisor coincide con la búsqueda.
+                      {cargandoCandidatos
+                        ? 'Consultando revisores disponibles…'
+                        : 'Ningún revisor coincide con la búsqueda.'}
                     </td>
                   </tr>
                 )}
@@ -263,15 +305,15 @@ export default function ModalAsignar({ trabajoIds, onCerrar, onAsignado }) {
             {motivoBloqueo ?? `${seleccionados.length} revisores seleccionados`}
           </span>
           <div className="hu4__acciones">
-            <button className="hu4-btn hu4-btn--secundario" onClick={onCerrar}>
+            <button className="hu4-btn hu4-btn--secundario" onClick={onCerrar} disabled={enviando}>
               Cancelar
             </button>
             <button
               className="hu4-btn hu4-btn--primario"
-              disabled={Boolean(motivoBloqueo)}
+              disabled={Boolean(motivoBloqueo) || enviando}
               onClick={confirmar}
             >
-              Asignar y notificar
+              {enviando ? 'Asignando…' : 'Asignar y notificar'}
             </button>
           </div>
         </div>

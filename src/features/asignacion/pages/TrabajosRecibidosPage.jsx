@@ -9,6 +9,9 @@ import {
   obtenerVersion,
   suscribir,
   tiposTrabajo,
+  estaCargando,
+  obtenerErrorCarga,
+  recargar,
 } from '../services/asignacionService';
 import BadgeEstado from '../components/BadgeEstado';
 import EstadoVacio from '../components/EstadoVacio';
@@ -33,6 +36,8 @@ export default function TrabajosRecibidosPage() {
   const [modalAbierto, setModalAbierto] = useState(null);
   const [mensaje, setMensaje] = useState(null);
 
+  const cargando = estaCargando();
+  const errorCarga = obtenerErrorCarga();
   const todos = obtenerTrabajosRecibidos();
   const resumen = resumenTrabajos();
 
@@ -83,6 +88,33 @@ export default function TrabajosRecibidosPage() {
         ? `Se crearon ${resultado.creadas} asignaciones. Se omitieron ${omitidas} por conflicto de coautoría.`
         : `Se crearon ${resultado.creadas} asignaciones correctamente.`,
     });
+  }
+
+  if (errorCarga) {
+    return (
+      <main className="hu4">
+        <h1 className="hu4__titulo">Trabajos recibidos</h1>
+        <Aviso
+          tipo="peligro"
+          accion={
+            <button className="hu4-btn hu4-btn--secundario" onClick={recargar}>
+              Reintentar
+            </button>
+          }
+        >
+          {errorCarga}
+        </Aviso>
+      </main>
+    );
+  }
+
+  if (cargando && todos.length === 0) {
+    return (
+      <main className="hu4">
+        <h1 className="hu4__titulo">Trabajos recibidos</h1>
+        <p className="hu4__auxiliar">Cargando datos del servidor…</p>
+      </main>
+    );
   }
 
   return (

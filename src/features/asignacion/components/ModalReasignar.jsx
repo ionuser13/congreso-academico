@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import {
   CONFLICTO,
@@ -23,24 +23,43 @@ export default function ModalReasignar({ revision, onCerrar, onHecho }) {
     fechaLimiteParaReemplazo(revision.fechaLimite),
   );
   const [error, setError] = useState(null);
+  const [candidatos, setCandidatos] = useState([]);
+  const [cargando, setCargando] = useState(true);
+  const [enviando, setEnviando] = useState(false);
 
-  const candidatos = useMemo(
-    () => candidatosPara(revision.trabajoId).filter((r) => r.conflicto !== CONFLICTO.COAUTORIA),
-    [revision.trabajoId],
-  );
+  // Los candidatos de reemplazo vienen del API, que ya descarta a los
+  // revisores con una asignación vigente en este trabajo. Aquí solo se quitan
+  // los coautores: a un coautor no se le puede reasignar el trabajo.
+  useEffect(() => {
+    let vigente = true;
+    setCargando(true);
 
-  function confirmar() {
-    const resultado = retirarRevisor({
-      revisionId: revision.id,
-      motivo,
-      revisorReemplazoId: reemplazoId ? Number(reemplazoId) : null,
-      fechaLimiteReemplazo: reemplazoId ? fechaLimite : null,
-    });
-    if (!resultado.ok) {
-      setError(resultado.error);
-      return;
+    candidatosPara(revision.trabajoId)
+      .then(({ candidatos: lista }) => {
+        if (vigente) setCandidatos(lista.filter((r) => r.conflicto !== CONFLICTO.COAUTORIA));
+      })
+      .catch((e) => { if (vigente) setError(e.message); })
+      .finally(() => { if (vigente) setCargando(false); });
+
+    return () => { vigente = false; };
+  }, [revision.trabajoId]);
+
+  async function confirmar() {
+    setEnviando(true);
+    setError(null);
+    try {
+      await retirarRevisor({
+        revisionId: revision.id,
+        motivo,
+        revisorReemplazoId: reemplazoId ? Number(reemplazoId) : null,
+        fechaLimite: reemplazoId ? fechaLimite : null,
+      });
+      onHecho(reemplazoId ? 'reasignada' : 'retirada');
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setEnviando(false);
     }
-    onHecho(reemplazoId ? 'reasignada' : 'retirada');
   }
 
   const motivoCorto = motivo.trim().length < 10;
@@ -84,7 +103,9 @@ export default function ModalReasignar({ revision, onCerrar, onHecho }) {
               value={reemplazoId}
               onChange={(e) => setReemplazoId(e.target.value)}
             >
-              <option value="">Solo retirar, sin reemplazo por ahora</option>
+              <option value="">
+                {cargando ? 'Consultando revisores…' : 'Solo retirar, sin reemplazo por ahora'}
+              </option>
               {candidatos.map((r) => (
                 <option key={r.id} value={r.id}>
                   {r.nombreCompleto} — {r.pendientes} pendientes
@@ -124,11 +145,19 @@ export default function ModalReasignar({ revision, onCerrar, onHecho }) {
             {motivoCorto ? 'El motivo es obligatorio' : 'Listo para registrar'}
           </span>
           <div className="hu4__acciones">
-            <button className="hu4-btn hu4-btn--secundario" onClick={onCerrar}>
+            <button className="hu4-btn hu4-btn--secundario" onClick={onCerrar} disabled={enviando}>
               Cancelar
             </button>
-            <button className="hu4-btn hu4-btn--peligro" disabled={motivoCorto} onClick={confirmar}>
-              {reemplazoId ? 'Retirar y reasignar' : 'Retirar revisor'}
+            <button
+              className="hu4-btn hu4-btn--peligro"
+              disabled={motivoCorto || enviando}
+              onClick={confirmar}
+            >
+              {enviando
+                ? 'Registrando…'
+                : reemplazoId
+                  ? 'Retirar y reasignar'
+                  : 'Retirar revisor'}
             </button>
           </div>
         </div>

@@ -6,6 +6,9 @@ import {
   obtenerVersion,
   suscribir,
   totalesRevisiones,
+  estaCargando,
+  obtenerErrorCarga,
+  recargar,
 } from '../services/asignacionService';
 import BadgeEstado from '../components/BadgeEstado';
 import EstadoVacio from '../components/EstadoVacio';
@@ -22,6 +25,8 @@ export default function SeguimientoPage() {
   const [aReasignar, setAReasignar] = useState(null);
   const [mensaje, setMensaje] = useState(null);
 
+  const cargando = estaCargando();
+  const errorCarga = obtenerErrorCarga();
   const pendientes = obtenerSeguimiento();
   const totales = totalesRevisiones();
 
@@ -33,6 +38,33 @@ export default function SeguimientoPage() {
       accion === 'reasignada'
         ? 'Revisor retirado y reemplazado. El motivo quedó registrado.'
         : 'Revisor retirado. El motivo quedó registrado; el trabajo quedó con un revisor menos.',
+    );
+  }
+
+  if (errorCarga) {
+    return (
+      <main className="hu4">
+        <h1 className="hu4__titulo">Seguimiento de revisiones</h1>
+        <Aviso
+          tipo="peligro"
+          accion={
+            <button className="hu4-btn hu4-btn--secundario" onClick={recargar}>
+              Reintentar
+            </button>
+          }
+        >
+          {errorCarga}
+        </Aviso>
+      </main>
+    );
+  }
+
+  if (cargando && pendientes.length === 0) {
+    return (
+      <main className="hu4">
+        <h1 className="hu4__titulo">Seguimiento de revisiones</h1>
+        <p className="hu4__auxiliar">Cargando datos del servidor…</p>
+      </main>
     );
   }
 

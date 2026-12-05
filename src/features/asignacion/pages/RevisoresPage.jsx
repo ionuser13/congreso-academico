@@ -5,8 +5,12 @@ import {
   obtenerVersion,
   suscribir,
   totalesRevisiones,
+  estaCargando,
+  obtenerErrorCarga,
+  recargar,
 } from '../services/asignacionService';
 import EstadoVacio from '../components/EstadoVacio';
+import Aviso from '../components/Aviso';
 import '../asignacion.css';
 
 const SIN_FILTRO = 'todas';
@@ -21,6 +25,8 @@ export default function RevisoresPage() {
   const [soloVencidas, setSoloVencidas] = useState(false);
   const [busqueda, setBusqueda] = useState('');
 
+  const cargando = estaCargando();
+  const errorCarga = obtenerErrorCarga();
   const revisores = obtenerRevisores();
   const totales = totalesRevisiones();
 
@@ -45,6 +51,33 @@ export default function RevisoresPage() {
       );
     });
   }, [revisores, linea, institucion, soloVencidas, busqueda]);
+
+  if (errorCarga) {
+    return (
+      <main className="hu4">
+        <h1 className="hu4__titulo">Revisores</h1>
+        <Aviso
+          tipo="peligro"
+          accion={
+            <button className="hu4-btn hu4-btn--secundario" onClick={recargar}>
+              Reintentar
+            </button>
+          }
+        >
+          {errorCarga}
+        </Aviso>
+      </main>
+    );
+  }
+
+  if (cargando && revisores.length === 0) {
+    return (
+      <main className="hu4">
+        <h1 className="hu4__titulo">Revisores</h1>
+        <p className="hu4__auxiliar">Cargando datos del servidor…</p>
+      </main>
+    );
+  }
 
   return (
     <main className="hu4">
