@@ -1,7 +1,7 @@
 // pages/MisTrabajosPage.jsx
-import BannerEtapa from '../components/comunes/BannerEtapa';
-import Boton from '../components/comunes/Boton';
-import { Cargando, ErrorCarga } from '../components/comunes/EstadoCarga';
+import BannerEtapa from '../components/common/BannerEtapa';
+import Boton from '../components/common/Boton';
+import { Cargando, ErrorCarga } from '../components/common/EstadoCarga';
 import TarjetaTrabajo from '../components/lista/TarjetaTrabajo';
 import FiltrosTrabajos from '../components/lista/FiltrosTrabajos';
 import PaginacionTrabajos from '../components/lista/PaginacionTrabajos';

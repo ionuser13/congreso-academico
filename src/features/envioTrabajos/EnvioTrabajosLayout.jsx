@@ -3,7 +3,7 @@ import { Outlet } from 'react-router-dom';
 import { useUsuario } from './hooks/useUsuario';
 import { fijarUsuario } from './services/clienteApi';
 import { EdicionProvider, useEdicion } from './context/EdicionContext';
-import { Cargando, ErrorCarga } from './components/comunes/EstadoCarga';
+import { Cargando, ErrorCarga } from './components/common/EstadoCarga';
 
 // Las páginas solo se montan cuando los catálogos ya llegaron.
 function Compuerta() {

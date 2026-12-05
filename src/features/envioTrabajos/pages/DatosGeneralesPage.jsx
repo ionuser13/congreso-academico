@@ -1,13 +1,13 @@
 // pages/DatosGeneralesPage.jsx
 import { useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
-import Boton from '../components/comunes/Boton';
-import Aviso from '../components/comunes/Aviso';
-import BannerEtapa from '../components/comunes/BannerEtapa';
-import { Cargando, ErrorCarga } from '../components/comunes/EstadoCarga';
-import PasosTrabajo, { TOTAL_PASOS } from '../components/comunes/PasosTrabajo';
-import TarjetaLateral from '../components/comunes/TarjetaLateral';
-import FormularioDatosGenerales from '../components/formulario/FormularioDatosGenerales';
+import Boton from '../components/common/Boton';
+import Aviso from '../components/common/Aviso';
+import BannerEtapa from '../components/common/BannerEtapa';
+import { Cargando, ErrorCarga } from '../components/common/EstadoCarga';
+import PasosTrabajo, { TOTAL_PASOS } from '../components/common/PasosTrabajo';
+import TarjetaLateral from '../components/common/TarjetaLateral';
+import FormularioDatosGenerales from '../components/forms/FormularioDatosGenerales';
 import { useEdicion } from '../context/EdicionContext';
 import { useCarga } from '../hooks/useCarga';
 import { useRecepcion } from '../hooks/useRecepcion';

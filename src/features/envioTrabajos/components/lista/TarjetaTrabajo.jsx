@@ -1,7 +1,7 @@
 // components/lista/TarjetaTrabajo.jsx
 import { Link } from 'react-router-dom';
-import InsigniaEstado from '../comunes/InsigniaEstado';
-import Chip from '../comunes/Chip';
+import InsigniaEstado from '../common/InsigniaEstado';
+import Chip from '../common/Chip';
 import { useEdicion } from '../../context/EdicionContext';
 import { fechaCorta, nombreCorto } from '../../utils/formatos';
 import { nombresAutores, puedeEditar } from '../../utils/reglasTrabajo';
